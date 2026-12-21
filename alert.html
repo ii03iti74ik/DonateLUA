@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<style>
+  body {
+    margin: 0;
+    padding: 16px;
+    overflow: hidden;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    height: 100vh;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    user-select: none;
+  }
+
+  .dock-toast {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-left: 4px solid #26a17b;
+    border-radius: 8px;
+    padding: 10px 16px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    white-space: nowrap;
+
+    /* Начальное положение: спрятан за левым краем экрана */
+    opacity: 0;
+    transform: translateX(-120%);
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+  }
+
+  /* Выезд слева направо */
+  .dock-toast.active {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .amount {
+    font-size: 18px;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: 0.2px;
+  }
+
+  .badge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: rgba(38, 161, 123, 0.2);
+    color: #34d399;
+    letter-spacing: 0.4px;
+  }
+</style>
+</head>
+<body>
+
+  <div class="dock-toast" id="alertCard">
+    <span class="amount" id="amountText"></span>
+    <span class="badge">ДОНАТ</span>
+  </div>
+
+  <audio id="sound" src="sound.mp3" preload="auto"></audio>
+
+<script>
+  const shownIds = new Set();
+  const localQueue = [];
+  let isFirstSync = true;
+  let isPlaying = false;
+  let showDuration = 6000;
+  const PAUSE_BETWEEN = 800;
+  let lastHandledReplayId = localStorage.getItem('obs_usdt_replay_id') || '';
+
+  function formatToastAmount(rawAmount) {
+    // Превращаем "+2000 USD" или "+2 000usd" в "+2 000 USD"
+    return String(rawAmount || '').replace(/\s*(USD|usd)\s*$/i, ' USD');
+  }
+
+  function checkManualReplay() {
+    try {
+      const raw = localStorage.getItem('obs_usdt_replay_cmd');
+      if (!raw) return;
+      const cmd = JSON.parse(raw);
+      if (cmd && cmd.replayId && cmd.replayId !== lastHandledReplayId) {
+        lastHandledReplayId = cmd.replayId;
+        localStorage.setItem('obs_usdt_replay_id', cmd.replayId);
+        localQueue.push({ id: cmd.replayId, amount: cmd.amount });
+        processQueue();
+      }
+    } catch (e) {}
+  }
+
+  function syncQueueFromFile() {
+    checkManualReplay();
+
+    const oldScript = document.getElementById('data-loader');
+    if (oldScript) oldScript.remove();
+
+    const script = document.createElement('script');
+    script.id = 'data-loader';
+    script.src = 'alert_data.js?t=' + Date.now();
+    script.onload = () => {
+      if (window.ALERT_SETTINGS && window.ALERT_SETTINGS.durationMs) {
+        showDuration = window.ALERT_SETTINGS.durationMs;
+      }
+
+      const list = window.DONATION_QUEUE || [];
+
+      if (isFirstSync) {
+        for (const item of list) {
+          shownIds.add(item.id);
+        }
+        isFirstSync = false;
+        return;
+      }
+
+      for (const item of list) {
+        if (!shownIds.has(item.id)) {
+          shownIds.add(item.id);
+          localQueue.push(item);
+        }
+      }
+
+      processQueue();
+    };
+    document.body.appendChild(script);
+  }
+
+  function processQueue() {
+    if (isPlaying || localQueue.length === 0) return;
+
+    isPlaying = true;
+    const nextDonation = localQueue.shift();
+
+    const card = document.getElementById('alertCard');
+    const text = document.getElementById('amountText');
+    const sound = document.getElementById('sound');
+
+    text.textContent = formatToastAmount(nextDonation.amount);
+    sound.currentTime = 0;
+    sound.play().catch(() => {});
+
+    // Плавно выезжаем слева направо
+    card.classList.add('active');
+
+    setTimeout(() => {
+      // Плавно заезжаем обратно влево
+      card.classList.remove('active');
+
+      setTimeout(() => {
+        isPlaying = false;
+        processQueue();
+      }, PAUSE_BETWEEN);
+
+    }, showDuration);
+  }
+
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'obs_usdt_replay_cmd') checkManualReplay();
+  });
+
+  setInterval(syncQueueFromFile, 500);
+  syncQueueFromFile();
+</script>
+</body>
+</html>

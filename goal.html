@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<style>
+  body {
+    margin: 0;
+    padding: 12px 16px;
+    overflow: hidden;
+    background: transparent;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    user-select: none;
+  }
+
+  .goal-container {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .goal-title {
+    width: 60%;
+    text-align: center;
+    font-size: 20px;
+    font-weight: 800;
+    color: #ffffff;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+    margin-bottom: 8px;
+    letter-spacing: 0.5px;
+  }
+
+  .progress-track {
+    position: relative;
+    width: 60%;
+    height: 42px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 2px solid rgba(38, 161, 123, 0.8);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6);
+  }
+
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #1b7a5c 0%, #26a17b 60%, #34d399 100%);
+    box-shadow: 0 0 20px rgba(38, 161, 123, 0.7);
+    transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .progress-text {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+	transform: translateY(-2px);
+    font-size: 19px;
+    font-weight: 900;
+    color: #ffffff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 2px #000;
+  }
+</style>
+</head>
+<body>
+
+  <div class="goal-container">
+    <div class="goal-title" id="goalTitle">Полоска доната</div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+      <div class="progress-text" id="progressText">0 / 100 USDT (0%)</div>
+    </div>
+  </div>
+
+<script>
+  function formatSpaces(n) {
+    return Math.floor(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  }
+
+  function updateGoal() {
+    const oldScript = document.getElementById('goal-loader');
+    if (oldScript) oldScript.remove();
+
+    const script = document.createElement('script');
+    script.id = 'goal-loader';
+    script.src = 'alert_data.js?t=' + Date.now();
+    script.onload = () => {
+      if (!window.GOAL_DATA) return;
+
+      const title   = window.GOAL_DATA.title || "";
+      const current = Number(window.GOAL_DATA.current) || 0;
+      const target  = Number(window.GOAL_DATA.target) || 100;
+
+      document.getElementById('goalTitle').textContent = title;
+
+      const rawPercent = (current / target) * 100;
+      const barWidth   = Math.min(Math.max(rawPercent, 0), 100);
+      document.getElementById('progressFill').style.width = barWidth + '%';
+
+      const currentStr = formatSpaces(current);
+      const targetStr  = formatSpaces(target);
+
+      document.getElementById('progressText').textContent = `${currentStr} / ${targetStr} USD`;
+    };
+    document.body.appendChild(script);
+  }
+
+  setInterval(updateGoal, 1000);
+  updateGoal();
+</script>
+</body>
+</html>

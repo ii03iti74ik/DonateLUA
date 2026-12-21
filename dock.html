@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Управление донатами USDT</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-hover: #263349;
+    --accent: #26a17b;
+    --accent-hover: #2eb88d;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --spam: #64748b;
+    --border: #334155;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 10px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 13px;
+  }
+
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    gap: 8px;
+  }
+
+  .title {
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .filter-group {
+    display: flex;
+    background: var(--card);
+    border-radius: 6px;
+    padding: 2px;
+    border: 1px solid var(--border);
+  }
+
+  .filter-btn {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 4px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .filter-btn.active {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .stats {
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .item {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    transition: background 0.15s;
+  }
+
+  .item:hover {
+    background: var(--card-hover);
+  }
+
+  .item.is-spam {
+    border-left-color: var(--spam);
+    opacity: 0.72;
+  }
+
+  .item-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .item-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .amount {
+    font-size: 15px;
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .badge {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  .badge-donation {
+    background: rgba(38, 161, 123, 0.2);
+    color: #34d399;
+  }
+
+  .badge-spam {
+    background: rgba(100, 116, 139, 0.25);
+    color: #94a3b8;
+  }
+
+  .meta {
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    gap: 8px;
+  }
+
+  .txid {
+    font-family: monospace;
+    color: #64748b;
+  }
+
+  .replay-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.1s, background 0.15s;
+  }
+
+  .replay-btn:hover {
+    background: var(--accent-hover);
+  }
+
+  .replay-btn:active {
+    transform: scale(0.95);
+  }
+
+  .replay-btn.sent {
+    background: #3b82f6;
+  }
+
+  .empty {
+    text-align: center;
+    color: var(--muted);
+    padding: 30px 10px;
+    font-size: 12px;
+  }
+  
+  /* Тонкий стилизованный скроллбар для OBS */
+  
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--bg);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--accent);
+  }
+
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="title">USDT TRC-20</div>
+    <div class="filter-group">
+      <button class="filter-btn active" id="btnDonations" onclick="setFilter('donation')">Донаты</button>
+      <button class="filter-btn" id="btnAll" onclick="setFilter('all')">Все (+спам)</button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <span id="countLabel">Записей: 0</span>
+    <span id="statusLabel">Синхронизация...</span>
+  </div>
+
+  <div class="list" id="txList">
+    <div class="empty">Ожидание данных из explorer_data.js...</div>
+  </div>
+
+<script>
+  let currentFilter = 'donation';
+  let lastSnapshot = '';
+
+  function setFilter(mode) {
+    currentFilter = mode;
+    document.getElementById('btnDonations').classList.toggle('active', mode === 'donation');
+    document.getElementById('btnAll').classList.toggle('active', mode === 'all');
+    lastSnapshot = '';
+    renderList();
+  }
+
+  function formatIntWithSpaces(amount) {
+    const intVal = Math.floor(Number(amount) || 0);
+    return intVal.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  }
+
+  function formatAmountForAlert(amount) {
+    return `+${formatIntWithSpaces(amount)} USD`;
+  }
+
+  function triggerReplay(btn, amount) {
+    const formatted = formatAmountForAlert(amount);
+    const cmd = {
+      replayId: 'replay_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+      amount: formatted
+    };
+    localStorage.setItem('obs_usdt_replay_cmd', JSON.stringify(cmd));
+
+    const origText = btn.textContent;
+    btn.textContent = 'В очереди!';
+    btn.classList.add('sent');
+    setTimeout(() => {
+      btn.textContent = origText;
+      btn.classList.remove('sent');
+    }, 1000);
+  }
+
+  function renderList() {
+    const db = window.EXPLORER_DB || [];
+    const filtered = currentFilter === 'all'
+      ? db
+      : db.filter(item => item.type === 'donation');
+
+    document.getElementById('countLabel').textContent = `Показано: ${filtered.length} (всего в базе: ${db.length})`;
+
+    const snapshot = JSON.stringify(filtered);
+    if (snapshot === lastSnapshot) return;
+    lastSnapshot = snapshot;
+
+    const container = document.getElementById('txList');
+    if (filtered.length === 0) {
+      container.innerHTML = '<div class="empty">Нет транзакций для отображения</div>';
+      return;
+    }
+
+    container.innerHTML = '';
+    for (const item of filtered) {
+      const isSpam = item.type === 'spam';
+      const shortHash = item.txid ? (item.txid.slice(0, 6) + '...' + item.txid.slice(-4)) : '';
+      const displayNum = formatIntWithSpaces(item.amount);
+
+      const card = document.createElement('div');
+      card.className = 'item' + (isSpam ? ' is-spam' : '');
+      card.innerHTML = `
+        <div class="item-info">
+          <div class="item-top">
+            <span class="amount">+${displayNum} USDT</span>
+            <span class="badge ${isSpam ? 'badge-spam' : 'badge-donation'}">${isSpam ? 'спам' : 'донат'}</span>
+          </div>
+          <div class="meta">
+            <span>${item.time_str || ''}</span>
+            <span class="txid">${shortHash}</span>
+          </div>
+        </div>
+        <button class="replay-btn">Повторить</button>
+      `;
+
+      card.querySelector('.replay-btn').onclick = function() {
+        triggerReplay(this, item.amount);
+      };
+
+      container.appendChild(card);
+    }
+  }
+
+  function loadExplorerData() {
+    const old = document.getElementById('explorer-loader');
+    if (old) old.remove();
+
+    const script = document.createElement('script');
+    script.id = 'explorer-loader';
+    script.src = 'explorer_data.js?t=' + Date.now();
+    script.onload = () => {
+      document.getElementById('statusLabel').textContent = 'Активно';
+      renderList();
+    };
+    script.onerror = () => {
+      document.getElementById('statusLabel').textContent = 'Нет explorer_data.js';
+    };
+    document.body.appendChild(script);
+  }
+
+  setInterval(loadExplorerData, 1000);
+  loadExplorerData();
+</script>
+</body>
+</html>
